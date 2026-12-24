@@ -21,6 +21,8 @@
 - ADB 共享目录：主机与 `/sdcard/Download/AndVMShare` 之间推送、拉取文件。
 - scrcpy 投屏控制入口：自动探测/下载官方 scrcpy，支持键鼠控制、双向剪贴板、文件拖拽和 APK 拖装。
 - 设备桥接：全局 HTTP 代理、`adb forward/reverse`、文本输入、模拟电量和 Helper 广播协议。
+- AndVM Helper Tools APK：剪贴板、Unicode IME 文本提交、模拟位置和客户机 CPU/GPU 画像。
+- 性能优化向导：识别 Intel/AMD/Apple Silicon 与 NVIDIA/AMD/Intel/软件渲染 GPU，给出保守 vCPU/内存建议。
 - ADB 端口冲突时自动选择新端口。
 - 镜像下载器、ROM 源目录、Windows 本地打包脚本和 GitHub Actions Release 打包。
 
@@ -42,7 +44,9 @@
 | 剪贴板/投屏/APK 拖装 | 外部开源 scrcpy + ADB | 已提供入口 |
 | 代理/端口映射/文本/电量 | ADB settings、forward/reverse、input、dumpsys | 已提供基础版 |
 | 实时共享目录 | virtiofs / SMB / QEMU Guest Agent | 待客户机驱动验证 |
-| 定位/GPS/传感器/震动 | AndVM Helper 广播 + 客户机系统权限/HAL | 协议已预留，需 Helper APK |
+| 定位/GPS | AndVM Helper Test Provider 广播 | Helper APK 已提供单次注入 |
+| Unicode 文本/剪贴板 | Helper APK + 可选 IME | 已提供基础版 |
+| 传感器/震动 | 客户机系统权限/HAL/root 模块 | Helper 不能无签名伪造 |
 | 摄像头/麦克风 | QEMU 音频、USB 摄像头/蓝牙透传 | 部分可用，虚拟摄像头待实现 |
 | 虚拟 SIM/基站/电话 | Android 电话框架/HAL/基带模拟 | Windows 主机端无法等价实现 |
 | Wi-Fi/蓝牙 | 用户态 NAT、USB 网卡/蓝牙透传 | 部分可用 |
@@ -98,6 +102,31 @@ python run.py
 
 “共享文件”当前使用 ADB 文件传输，而不是 virtiofs 实时挂载：主机文件会推送到虚拟机的 `/sdcard/Download/AndVMShare`，也可以把该目录拉回主机。它不依赖特殊内核驱动，但大文件传输速度和体验不如 virtiofs/SMB。实时双向剪贴板、目录挂载和自动同步仍需要客户机内助手应用或 virtio 驱动支持。
 
+## AndVM Helper Tools
+
+`helper-android/` 是可选的客户机辅助 APK，Release 资产名为 `AndVM-Helper.apk`。它提供：
+
+- ADB 广播写剪贴板；
+- 可选 AndVM Unicode IME，用于提交中文等 `input text` 不稳定的文本；
+- GPS/网络位置 Test Provider 注入；
+- 客户机 ABI、内存、屏幕和 GPU 渲染器识别；
+- 仅接受 shell/root/system UID 的广播入口。
+
+安装和命令见 [`helper-android/README.md`](helper-android/README.md)。模拟位置需要先在开发者选项中把“模拟位置信息应用”设为 AndVM Helper Tools。
+
+Helper 不是系统签名服务，不能直接伪造传感器、虚拟 SIM/电话、摄像头 HAL，也不能在无 root/内核模块时修改 CPU/GPU 功耗策略。
+
+## 性能优化向导
+
+主窗口“性能优化”会在 Windows 上读取 CPU 型号、逻辑线程、内存和显卡名称，并按保守上限推荐 vCPU/内存：
+
+- 4 线程/8GB 级机器默认 2 vCPU、3GB；
+- 8 线程/16GB 级默认 4 vCPU、6GB；
+- 16 线程/32GB 级默认 6 vCPU、8GB；
+- 更高配置最多 8 vCPU、12GB。
+
+显卡模式保持 `auto`。只有 Android-x86/Bliss OS 镜像和 QEMU 构建都支持 VirGL 时才建议尝试 `virtio-gl`，花屏或黑屏时回退。该向导不提供超频、功耗墙破解或无验证的“满血参数”。
+
 ## 测试
 
 ```bash
@@ -117,10 +146,11 @@ python -m unittest discover -s tests -v
 
 产物位于 `dist\AndVM-Windows.exe`。
 
-推送 `v*` 标签或在 GitHub Actions 手动运行 **Build Windows Release** 后，Windows Runner 会执行测试、PyInstaller 单文件打包、生成 zip，并上传到 GitHub Release：
+推送 `v*` 标签或在 GitHub Actions 手动运行 **Build Windows and Helper Release** 后，Windows Runner 会执行测试、PyInstaller 单文件打包、生成 zip，Ubuntu Runner 会构建 Helper APK，并统一上传到 GitHub Release：
 
 - `AndVM-Windows.exe`
 - `AndVM-Windows-x64.zip`
+- `AndVM-Helper.apk`
 
 PyInstaller 产物未做代码签名，Windows SmartScreen 首次运行可能提示未知发布者。
 
