@@ -1,4 +1,4 @@
-"""AndVM Windows Community - QEMU/WHPX Android VM manager."""
+"""NEXUE VM Windows Community - QEMU/WHPX Android VM manager."""
 
-__version__ = "0.7.1"
-__app_name__ = "AndVM Windows 社区版"
+__version__ = "0.8.0"
+__app_name__ = "NEXUE VM Windows 社区版"

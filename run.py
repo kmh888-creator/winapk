@@ -1,4 +1,4 @@
-"""AndVM Windows Community Edition 启动入口。"""
+"""NEXUE VM Windows Community Edition 启动入口。"""
 
 from __future__ import annotations
 

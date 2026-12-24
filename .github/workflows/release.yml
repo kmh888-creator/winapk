@@ -1,4 +1,4 @@
-name: Build Windows and Helper Release
+name: Build NEXUE VM and Helper Release
 
 on:
   push:
@@ -9,9 +9,9 @@ on:
   workflow_dispatch:
     inputs:
       tag_name:
-        description: "Release tag，例如 v0.7.0"
+        description: "Release tag，例如 v0.8.0"
         required: true
-        default: "v0.7.0"
+        default: "v0.8.0"
 
 permissions:
   contents: write
@@ -66,14 +66,14 @@ jobs:
       - name: Package ZIP
         shell: pwsh
         run: |
-          Compress-Archive -Path dist/AndVM-Windows.exe -DestinationPath dist/AndVM-Windows-x64.zip -Force
+          Compress-Archive -Path dist/NEXUE-VM.exe -DestinationPath dist/NEXUE-VM-x64.zip -Force
           Get-ChildItem dist
       - uses: actions/upload-artifact@v4
         with:
           name: windows-release
           path: |
-            dist/AndVM-Windows.exe
-            dist/AndVM-Windows-x64.zip
+            dist/NEXUE-VM.exe
+            dist/NEXUE-VM-x64.zip
           if-no-files-found: error
 
   helper-apk:
@@ -108,7 +108,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: helper-apk
-          path: helper-android/dist/AndVM-Helper.apk
+          path: helper-android/dist/NEXUE-Helper.apk
           if-no-files-found: error
 
   publish:
@@ -124,13 +124,13 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ needs.meta.outputs.tag }}
-          name: AndVM Windows Community ${{ needs.meta.outputs.tag }}
+          name: NEXUE VM ${{ needs.meta.outputs.tag }}
           draft: false
           prerelease: false
           generate_release_notes: true
           files: |
-            release-assets/**/AndVM-Windows.exe
-            release-assets/**/AndVM-Windows-x64.zip
-            release-assets/**/AndVM-Helper.apk
+            release-assets/**/NEXUE-VM.exe
+            release-assets/**/NEXUE-VM-x64.zip
+            release-assets/**/NEXUE-Helper.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

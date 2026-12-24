@@ -1,6 +1,6 @@
 # -*- mode: python ; coding: utf-8 -*-
-# PyInstaller packaging config for AndVM Windows Community.
-
+# PyInstaller 打包配置：winapk.spec
+# 用法: pyinstaller winapk.spec
 
 a = Analysis(
     ["run.py"],
@@ -42,12 +42,10 @@ a = Analysis(
         "winapk.ui.device_bridge_dialog",
     ],
     hookspath=[],
-    hooksconfig={},
     runtime_hooks=[],
     excludes=[],
     noarchive=False,
 )
-
 pyz = PYZ(a.pure)
 
 exe = EXE(
@@ -56,18 +54,10 @@ exe = EXE(
     a.binaries,
     a.datas,
     [],
-    name="AndVM-Windows",
+    name="NEXUE-VM",
     debug=False,
-    bootloader_ignore_signals=False,
     strip=False,
     upx=False,
-    upx_exclude=[],
-    runtime_tmpdir=None,
     console=False,
-    disable_windowed_traceback=False,
-    argv_emulation=False,
-    target_arch=None,
-    codesign_identity=None,
-    entitlements_file=None,
     icon=None,
 )

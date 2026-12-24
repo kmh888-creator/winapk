@@ -1,4 +1,4 @@
-"""AndVM Helper Android APK 的下载与安装。"""
+"""NEXUE Helper Android APK 的下载与安装。"""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ PACKAGE = "io.github.kmh888.andvmhelper"
 COMPONENT = f"{PACKAGE}/.CommandReceiver"
 IME_COMPONENT = f"{PACKAGE}/.AndVmImeService"
 LATEST_APK_URL = (
-    "https://github.com/kmh888-creator/winapk/releases/latest/download/AndVM-Helper.apk"
+    "https://github.com/kmh888-creator/winapk/releases/latest/download/NEXUE-Helper.apk"
 )
 
 
@@ -23,8 +23,8 @@ def helper_dir() -> Path:
 
 
 def download_latest(timeout: int = 180) -> Path:
-    target = helper_dir() / "AndVM-Helper.apk"
-    req = Request(LATEST_APK_URL, headers={"User-Agent": "AndVM-Windows-Community"})
+    target = helper_dir() / "NEXUE-Helper.apk"
+    req = Request(LATEST_APK_URL, headers={"User-Agent": "NEXUE-VM-Windows-Community"})
     with urlopen(req, timeout=timeout) as response, open(target, "wb") as output:
         while True:
             chunk = response.read(1 << 20)

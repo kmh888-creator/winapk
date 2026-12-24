@@ -1,8 +1,8 @@
 @echo off
-rem Build AndVM-Windows.exe (single file)
+rem Build NEXUE-VM.exe (single file)
 cd /d "%~dp0"
 python -m pip install -r requirements.txt
 python -m PyInstaller --noconfirm --clean winapk.spec
 echo.
-echo Build complete: %~dp0dist\AndVM-Windows.exe
+echo Build complete: %~dp0dist\NEXUE-VM.exe
 pause

@@ -5,8 +5,8 @@ cd "$ROOT"
 SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/android-sdk}}"
 BT="$SDK/build-tools/33.0.2"
 JAR="$SDK/platforms/android-33/android.jar"
-VERSION_NAME="${VERSION_NAME:-0.7.0}"
-VERSION_CODE="${VERSION_CODE:-1}"
+VERSION_NAME="${VERSION_NAME:-0.8.0}"
+VERSION_CODE="${VERSION_CODE:-8}"
 [ -f "$JAR" ] || { echo "Missing $JAR" >&2; exit 1; }
 rm -rf build/gen build/obj build/dex && mkdir -p build/gen build/obj build/dex dist
 "$BT/aapt2" compile --dir res -o build/res.zip
@@ -23,9 +23,9 @@ if [ -n "${HELPER_KEYSTORE_BASE64:-}" ]; then
   echo "$HELPER_KEYSTORE_BASE64" | base64 -d > "$KS"
   SP="${HELPER_KEYSTORE_PASSWORD:?}"; KP="${HELPER_KEY_PASSWORD:?}"; AL="${HELPER_KEY_ALIAS:-andvm}"
 else
-  [ -f "$KS" ] || keytool -genkeypair -keystore "$KS" -storepass android -keypass android -alias andvm -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=AndVM Helper,O=kmh888-creator,C=CN" >/dev/null 2>&1
+  [ -f "$KS" ] || keytool -genkeypair -keystore "$KS" -storepass android -keypass android -alias andvm -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=NEXUE Helper,O=kmh888-creator,C=CN" >/dev/null 2>&1
   SP=android; KP=android; AL=andvm
 fi
-"$BT/apksigner" sign --ks "$KS" --ks-key-alias "$AL" --ks-pass "pass:$SP" --key-pass "pass:$KP" --out dist/AndVM-Helper.apk build/aligned.apk
-"$BT/apksigner" verify dist/AndVM-Helper.apk
-echo "OK $ROOT/dist/AndVM-Helper.apk"
+"$BT/apksigner" sign --ks "$KS" --ks-key-alias "$AL" --ks-pass "pass:$SP" --key-pass "pass:$KP" --out dist/NEXUE-Helper.apk build/aligned.apk
+"$BT/apksigner" verify dist/NEXUE-Helper.apk
+echo "OK $ROOT/dist/NEXUE-Helper.apk"
