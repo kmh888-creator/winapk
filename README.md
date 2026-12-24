@@ -19,8 +19,10 @@
 - qcow2 数据盘离线快照：创建、恢复、删除。
 - QMP 运行快照：虚拟机开机时保存/恢复/删除 CPU、内存与可写磁盘状态（实验性）。
 - ADB 共享目录：主机与 `/sdcard/Download/AndVMShare` 之间推送、拉取文件。
+- scrcpy 投屏控制入口：自动探测/下载官方 scrcpy，支持键鼠控制、双向剪贴板、文件拖拽和 APK 拖装。
+- 设备桥接：全局 HTTP 代理、`adb forward/reverse`、文本输入、模拟电量和 Helper 广播协议。
 - ADB 端口冲突时自动选择新端口。
-- 镜像下载器、ROM 源目录和 Windows 打包脚本。
+- 镜像下载器、ROM 源目录、Windows 本地打包脚本和 GitHub Actions Release 打包。
 
 ## 与手机版 AndVM 的差异
 
@@ -36,11 +38,14 @@
 | ADB 安装应用 | NAT 端口转发 + platform-tools | 已提供 |
 | 数据快照 | qcow2 离线磁盘快照 | 已提供 |
 | 运行中内存快照/暂停恢复 | QMP `savevm/loadvm` + qcow2 可写盘 | 实验性已提供 |
-| 共享文件夹 | ADB 推送/拉取到 Download 目录 | 已提供基础版 |
-| 实时共享目录/剪贴板 | virtiofs / QEMU Guest Agent / 客户机助手 | 待实现 |
-| 摄像头/麦克风/定位 | Windows 设备 API + 虚拟设备转发 | 待实现 |
-| GPS 卫星、传感器、震动、电池 | 虚拟设备模拟 | 待实现 |
-| 虚拟 SIM/基站/电话/Wi-Fi/蓝牙 | 客户机虚拟硬件或 USB 透传 | 部分只能透传 |
+| 共享文件夹 | ADB 推送/拉取到 Download 目录；scrcpy 拖拽推送 | 已提供基础版 |
+| 剪贴板/投屏/APK 拖装 | 外部开源 scrcpy + ADB | 已提供入口 |
+| 代理/端口映射/文本/电量 | ADB settings、forward/reverse、input、dumpsys | 已提供基础版 |
+| 实时共享目录 | virtiofs / SMB / QEMU Guest Agent | 待客户机驱动验证 |
+| 定位/GPS/传感器/震动 | AndVM Helper 广播 + 客户机系统权限/HAL | 协议已预留，需 Helper APK |
+| 摄像头/麦克风 | QEMU 音频、USB 摄像头/蓝牙透传 | 部分可用，虚拟摄像头待实现 |
+| 虚拟 SIM/基站/电话 | Android 电话框架/HAL/基带模拟 | Windows 主机端无法等价实现 |
+| Wi-Fi/蓝牙 | 用户态 NAT、USB 网卡/蓝牙透传 | 部分可用 |
 | Magisk/KernelSU/OTA | 客户机 Recovery/root 引导链 | 需按具体镜像适配 |
 | ROM 市场 | 可引导镜像源 + 自定义下载 | 基础版本 |
 | 手机悬浮窗 | Windows 子窗口/画中画 | 待实现 |
@@ -100,15 +105,24 @@ python -m compileall -q winapk run.py
 python -m unittest discover -s tests -v
 ```
 
-当前自动化测试覆盖 QEMU 命令构造、QMP 端口与快照文本解析、ADB 共享目录命令和快照名称校验；WHPX、VirtualBox、Hyper-V 和真实 Android 客户机引导需要 Windows 实机验证。
+当前自动化测试覆盖 QEMU 命令构造、QMP 端口与快照文本解析、ADB 共享目录、代理/电量/端口映射/Helper 协议和 scrcpy 命令构造；WHPX、VirtualBox、Hyper-V、scrcpy 下载和真实 Android 客户机引导需要 Windows 实机验证。
 
 ## 打包
+
+本地打包：
 
 ```powershell
 .\build.bat
 ```
 
-产物位于 `dist\WinApk.exe`（后续会统一改名为 AndVM-Windows）。
+产物位于 `dist\AndVM-Windows.exe`。
+
+推送 `v*` 标签或在 GitHub Actions 手动运行 **Build Windows Release** 后，Windows Runner 会执行测试、PyInstaller 单文件打包、生成 zip，并上传到 GitHub Release：
+
+- `AndVM-Windows.exe`
+- `AndVM-Windows-x64.zip`
+
+PyInstaller 产物未做代码签名，Windows SmartScreen 首次运行可能提示未知发布者。
 
 ## 许可证
 
