@@ -20,139 +20,190 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 public class MainActivity extends Activity {
-    private TextView hardware;
-    private EditText clipboard;
-    private EditText lat;
-    private EditText lng;
 
-    @Override protected void onCreate(Bundle b) {
-        super.onCreate(b);
-        ScrollView sv = new ScrollView(this);
+    private static final int REQ_LOCATION = 1001;
+    private TextView hardwareView;
+    private EditText clipboardInput;
+    private EditText latInput;
+    private EditText lngInput;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+
+        ScrollView scrollView = new ScrollView(this);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        int p = dp(16);
-        root.setPadding(p, p, p, p);
-        sv.addView(root);
+        int pad = dp(16);
+        root.setPadding(pad, pad, pad, pad);
+        scrollView.addView(root);
 
-        TextView title = text("AndVM Helper Tools", 24, "#007AFF");
+        TextView title = new TextView(this);
+        title.setText("AndVM Helper Tools");
+        title.setTextSize(24);
+        title.setTextColor(Color.parseColor("#007AFF"));
+        title.setPadding(0, 0, 0, dp(8));
         root.addView(title);
-        root.addView(section("CPU / GPU 画像"));
-        hardware = body("正在读取 GPU…");
-        root.addView(hardware);
-        root.addView(button("重新检测", v -> loadHardware()));
 
-        root.addView(section("剪贴板 / Unicode 输入"));
-        clipboard = new EditText(this);
-        clipboard.setMinLines(2);
-        clipboard.setGravity(Gravity.TOP);
-        clipboard.setHint("文本");
-        root.addView(clipboard);
-        root.addView(button("写入剪贴板", v -> {
-            ClipboardController.setText(this, clipboard.getText().toString());
-            toast("已写入");
-        }));
-        root.addView(button("打开输入法选择器", v -> {
+        root.addView(section("设备 CPU / GPU 画像"));
+        hardwareView = bodyText("正在读取 GPU 信息…");
+        root.addView(hardwareView);
+        Button refreshHardware = button("重新检测硬件");
+        refreshHardware.setOnClickListener(v -> loadHardware());
+        root.addView(refreshHardware);
+
+        root.addView(section("剪贴板与 Unicode 输入"));
+        clipboardInput = new EditText(this);
+        clipboardInput.setHint("输入要同步到客户机剪贴板的文本");
+        clipboardInput.setMinLines(2);
+        clipboardInput.setGravity(Gravity.TOP);
+        root.addView(clipboardInput);
+        Button setClipboard = button("写入本机剪贴板");
+        setClipboard.setOnClickListener(v -> {
+            ClipboardController.setText(this, clipboardInput.getText().toString());
+            toast("已写入剪贴板");
+        });
+        root.addView(setClipboard);
+
+        Button pickIme = button("打开系统输入法选择器");
+        pickIme.setOnClickListener(v -> {
             InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
             if (imm != null) imm.showInputMethodPicker();
-        }));
+        });
+        root.addView(pickIme);
 
         root.addView(section("模拟位置"));
-        lat = numberInput("23.1291");
-        lng = numberInput("113.2644");
-        root.addView(label("纬度"));
-        root.addView(lat);
-        root.addView(label("经度"));
-        root.addView(lng);
-        root.addView(button("应用模拟位置", v -> applyLocation()));
-        root.addView(button("停止模拟", v -> {
+        latInput = new EditText(this);
+        latInput.setHint("纬度，例如 23.1291");
+        latInput.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL
+                | InputType.TYPE_NUMBER_FLAG_SIGNED);
+        latInput.setText("23.1291");
+        root.addView(latInput);
+
+        lngInput = new EditText(this);
+        lngInput.setHint("经度，例如 113.2644");
+        lngInput.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL
+                | InputType.TYPE_NUMBER_FLAG_SIGNED);
+        lngInput.setText("113.2644");
+        root.addView(lngInput);
+
+        Button applyLocation = button("应用一次模拟位置");
+        applyLocation.setOnClickListener(v -> applyLocationFromUi());
+        root.addView(applyLocation);
+
+        Button stopLocation = button("停止模拟位置");
+        stopLocation.setOnClickListener(v -> {
             MockLocationController.stop(this);
-            toast("已停止");
-        }));
+            toast("已移除 Test Provider");
+        });
+        root.addView(stopLocation);
 
-        root.addView(section("ADB 命令"));
-        TextView cmds = body(help());
-        cmds.setTextIsSelectable(true);
-        cmds.setMovementMethod(new ScrollingMovementMethod());
-        root.addView(cmds);
-        root.addView(button("复制命令", v -> {
+        root.addView(section("ADB 桥接命令"));
+        TextView commands = bodyText(buildAdbHelp());
+        commands.setTextIsSelectable(true);
+        commands.setMovementMethod(new ScrollingMovementMethod());
+        root.addView(commands);
+
+        Button copyCommands = button("复制 ADB 命令");
+        copyCommands.setOnClickListener(v -> {
             ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-            if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("adb", help()));
-        }));
+            if (cm != null) {
+                cm.setPrimaryClip(ClipData.newPlainText("adb", buildAdbHelp()));
+                toast("已复制");
+            }
+        });
+        root.addView(copyCommands);
 
-        setContentView(sv);
-        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, 1);
+        setContentView(scrollView);
+
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
+                != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+            }, REQ_LOCATION);
         }
         loadHardware();
     }
 
     private void loadHardware() {
+        hardwareView.setText("正在读取 GPU 信息…");
         new Thread(() -> {
             String gpu = HardwareProfile.queryGlRenderer();
-            String s = HardwareProfile.summary(this, gpu);
-            runOnUiThread(() -> hardware.setText(s));
+            String summary = HardwareProfile.summary(this, gpu);
+            runOnUiThread(() -> hardwareView.setText(summary));
         }).start();
     }
 
-    private void applyLocation() {
+    private void applyLocationFromUi() {
         try {
-            double la = Double.parseDouble(lat.getText().toString().trim());
-            double ln = Double.parseDouble(lng.getText().toString().trim());
-            MockLocationController.apply(this, la, ln);
-            toast("已应用；需先选择本应用为模拟位置应用");
+            double lat = Double.parseDouble(latInput.getText().toString().trim());
+            double lng = Double.parseDouble(lngInput.getText().toString().trim());
+            MockLocationController.apply(this, lat, lng);
+            toast("模拟位置已应用；需先在开发者选项选择本应用");
         } catch (NumberFormatException e) {
-            toast("经纬度格式错误");
+            toast("请输入有效经纬度");
         } catch (SecurityException e) {
-            toast("请先在开发者选项选择模拟位置应用");
+            toast("请先在开发者选项“模拟位置信息应用”中选择 AndVM Helper");
         } catch (Exception e) {
-            toast(e.getClass().getSimpleName());
+            toast("失败：" + e.getClass().getSimpleName());
         }
     }
 
-    private String help() {
-        String p = getPackageName();
-        return "adb shell ime enable " + p + "/.AndVmImeService\n"
-                + "adb shell ime set " + p + "/.AndVmImeService\n\n"
-                + "adb shell am broadcast -a andvm.intent.SET_CLIPBOARD -n " + p + "/.CommandReceiver --es text \"hello\"\n"
-                + "adb shell am broadcast -a andvm.intent.COMMIT_TEXT -n " + p + "/.CommandReceiver --es text \"你好\"\n"
-                + "adb shell am broadcast -a andvm.intent.MOCK_LOCATION -n " + p + "/.CommandReceiver --ed lat 23.1291 --ed lng 113.2644\n"
-                + "adb shell am broadcast -a andvm.intent.STOP_MOCK_LOCATION -n " + p + "/.CommandReceiver";
+    private TextView section(String text) {
+        TextView view = new TextView(this);
+        view.setText(text);
+        view.setTextSize(17);
+        view.setTextColor(Color.parseColor("#111111"));
+        view.setPadding(0, dp(16), 0, dp(6));
+        return view;
     }
 
-    private TextView section(String s) {
-        TextView t = text(s, 17, "#111111");
-        t.setPadding(0, dp(14), 0, dp(6));
-        return t;
+    private TextView bodyText(String text) {
+        TextView view = new TextView(this);
+        view.setText(text);
+        view.setTextSize(13);
+        view.setTextColor(Color.parseColor("#333333"));
+        view.setLineSpacing(dp(2), 1.0f);
+        return view;
     }
 
-    private TextView label(String s) { return text(s, 13, "#333333"); }
-    private TextView body(String s) { return text(s, 13, "#333333"); }
-
-    private TextView text(String s, int size, String color) {
-        TextView t = new TextView(this);
-        t.setText(s);
-        t.setTextSize(size);
-        t.setTextColor(Color.parseColor(color));
-        return t;
-    }
-
-    private EditText numberInput(String value) {
-        EditText e = new EditText(this);
-        e.setText(value);
-        e.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL | InputType.TYPE_NUMBER_FLAG_SIGNED);
-        return e;
-    }
-
-    private Button button(String s, View.OnClickListener l) {
-        Button b = new Button(this);
-        b.setText(s);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+    private Button button(String text) {
+        Button button = new Button(this);
+        button.setText(text);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
         lp.topMargin = dp(8);
-        b.setLayoutParams(lp);
-        b.setOnClickListener(l);
-        return b;
+        button.setLayoutParams(lp);
+        return button;
     }
 
-    private int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
-    private void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_LONG).show(); }
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    private void toast(String message) {
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+    }
+
+    private String buildAdbHelp() {
+        String pkg = getPackageName();
+        return "启用 Unicode 输入法：\n"
+                + "adb shell ime enable " + pkg + "/.AndVmImeService\n"
+                + "adb shell ime set " + pkg + "/.AndVmImeService\n\n"
+                + "写剪贴板：\n"
+                + "adb shell am broadcast -a andvm.intent.SET_CLIPBOARD "
+                + "-n " + pkg + "/.CommandReceiver --es text \"hello\"\n\n"
+                + "通过 IME 直接提交中文：\n"
+                + "adb shell am broadcast -a andvm.intent.COMMIT_TEXT "
+                + "-n " + pkg + "/.CommandReceiver --es text \"你好\"\n\n"
+                + "模拟位置：\n"
+                + "adb shell am broadcast -a andvm.intent.MOCK_LOCATION "
+                + "-n " + pkg + "/.CommandReceiver --ed lat 23.1291 --ed lng 113.2644\n\n"
+                + "停止模拟位置：\n"
+                + "adb shell am broadcast -a andvm.intent.STOP_MOCK_LOCATION "
+                + "-n " + pkg + "/.CommandReceiver\n\n"
+                + "模拟位置前，在 Android 开发者选项中把“选择模拟位置信息应用”设为 AndVM Helper Tools。";
+    }
 }
