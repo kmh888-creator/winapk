@@ -48,6 +48,7 @@ class QemuBackend:
     accelerators: list[str] = field(default_factory=list)
     audio_drivers: list[str] = field(default_factory=list)
     devices: list[str] = field(default_factory=list)
+    displays: list[str] = field(default_factory=list)
     edk2_aarch64: Path | None = None
 
     @property
@@ -142,6 +143,14 @@ def detect_backend(root: Path | None = None) -> QemuBackend:
             ln.split('"')[1] for ln in out.splitlines() if ln.startswith('name "')
         ]
 
+        out = _probe(probe, "-display", "help")
+        backend.displays = [
+            token for ln in out.splitlines()
+            for token in ln.strip().split()
+            if token and token not in {"Available", "display", "backend", "types:"}
+            and token.replace("-", "").isalnum()
+        ]
+
         # 若 QEMU 安装目录可推断，取同目录下的 ARM64 UEFI 固件
         install_dir = probe.parent
         for c in (
@@ -168,9 +177,26 @@ class VMLaunchConfig:
     gpu_mode: str = "auto"        # auto | std | virtio | virtio-gl
     net_mode: str = "user"        # user | none
     audio: bool = True
-    usb_passthrough: list[dict] = field(default_factory=list)  # [{"vendorid","productid","name"}]
+    usb_passthrough: list[dict] = field(default_factory=list)
     snapshot: bool = False        # 临时快照模式，退出即还原
     extra_args: list[str] = field(default_factory=list)
+
+
+def _display_args(backend: QemuBackend, gl: bool) -> list[str]:
+    """选择当前 QEMU 构建实际支持的显示后端。"""
+    displays = set(backend.displays)
+    if gl:
+        if "gtk" in displays:
+            return ["-display", "gtk,gl=on"]
+        if "sdl" in displays:
+            return ["-display", "sdl,gl=on"]
+    else:
+        if "gtk" in displays:
+            return ["-display", "gtk"]
+        if "sdl" in displays:
+            return ["-display", "sdl"]
+    # 不强制指定可能未编译的 SDL/GTK，交给 QEMU 选择默认前端。
+    return []
 
 
 def _pick_gpu(backend: QemuBackend, cfg: VMLaunchConfig) -> tuple[list[str], list[str], bool]:
@@ -180,15 +206,13 @@ def _pick_gpu(backend: QemuBackend, cfg: VMLaunchConfig) -> tuple[list[str], lis
         mode = "virtio-gl" if backend.has_virgl else "std"
 
     if mode == "virtio-gl" and backend.has_virgl:
-        if cfg.arch == "x86_64":
-            return ["-device", "virtio-vga-gl"], ["-display", "sdl,gl=on"], True
-        return ["-device", "virtio-gpu-gl-pci"], ["-display", "sdl,gl=on"], True
+        gpu = "virtio-vga-gl" if cfg.arch == "x86_64" else "virtio-gpu-gl-pci"
+        return ["-device", gpu], _display_args(backend, True), True
     if mode == "virtio":
-        dev = "virtio-gpu-pci"
-        return ["-device", dev], ["-display", "sdl"], False
+        return ["-device", "virtio-gpu-pci"], _display_args(backend, False), False
     # 标准 VGA：牺牲 3D 换取最强兼容性（Android-x86 默认推荐）
-    return (["-device", "VGA"] if cfg.arch == "x86_64" else ["-device", "virtio-gpu-pci"],
-            ["-display", "sdl"], False)
+    gpu = "VGA" if cfg.arch == "x86_64" else "virtio-gpu-pci"
+    return ["-device", gpu], _display_args(backend, False), False
 
 
 def build_command(backend: QemuBackend, cfg: VMLaunchConfig, qmp_port: int = 0) -> list[str]:
@@ -252,7 +276,7 @@ def build_command(backend: QemuBackend, cfg: VMLaunchConfig, qmp_port: int = 0) 
         p = pid if pid.startswith("0x") else f"0x{pid}"
         cmd += ["-device", f"usb-host,vendorid={v},productid={p}"]
 
-    # ---- 音频（后端自动探测，避免 wasapi 之类不存在的驱动导致启动失败）----
+    # ---- 音频（后端自动探测，避免不存在的驱动导致启动失败）----
     if cfg.audio:
         drv = backend.best_audio_driver()
         if drv:
