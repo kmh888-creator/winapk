@@ -24,7 +24,7 @@
 - AndVM Helper Tools APK：剪贴板、Unicode IME 文本提交、模拟位置和客户机 CPU/GPU 画像。
 - 性能优化向导：识别 Intel/AMD/Apple Silicon 与 NVIDIA/AMD/Intel/软件渲染 GPU，给出保守 vCPU/内存建议。
 - ADB 端口冲突时自动选择新端口。
-- 镜像下载器、ROM 源目录、Windows 本地打包脚本和 GitHub Actions Release 打包。
+- 镜像下载器、ROM 源目录、国内镜像站导航、Windows 本地打包脚本和 GitHub Actions Release 打包。
 
 ## 与手机版 AndVM 的差异
 
@@ -51,7 +51,7 @@
 | 虚拟 SIM/基站/电话 | Android 电话框架/HAL/基带模拟 | Windows 主机端无法等价实现 |
 | Wi-Fi/蓝牙 | 用户态 NAT、USB 网卡/蓝牙透传 | 部分可用 |
 | Magisk/KernelSU/OTA | 客户机 Recovery/root 引导链 | 需按具体镜像适配 |
-| ROM 市场 | 可引导镜像源 + 自定义下载 | 基础版本 |
+| ROM 市场 | 可引导镜像源 + 国内镜像导航 + 自定义下载 | 基础版本 |
 | 手机悬浮窗 | Windows 子窗口/画中画 | 待实现 |
 
 ## 运行环境
@@ -127,6 +127,17 @@ Helper 不是系统签名服务，不能直接伪造传感器、虚拟 SIM/电�
 
 显卡模式保持 `auto`。只有 Android-x86/Bliss OS 镜像和 QEMU 构建都支持 VirGL 时才建议尝试 `virtio-gl`，花屏或黑屏时回退。该向导不提供超频、功耗墙破解或无验证的“满血参数”。
 
+## ROM 市场与国内镜像
+
+“镜像市场”包含：
+
+- **可启动镜像**：内置 Android-x86、Bliss OS 官方 SourceForge 条目；
+- **国内镜像/下载加速**：教育网联合镜像站 Android-x86 聚合页、BFSU OSDN 目录、Android-x86/Bliss 官方入口，以及中科大、网易、华为云、腾讯软件源等通用镜像导航；
+- **真机固件**：RomCloud 品牌固件网页入口，仅用于对应真机刷机；
+- **自定义链接**：粘贴 `.iso`、`.img`、`.img.xz`、`.img.gz` 或 `.zip` 直链下载。
+
+高校/云厂商镜像站的目录结构和同步状态可能变化，因此当前版本只收录经过访问检查的门户页，不伪造不存在的固定直链。浏览器中拿到具体镜像 URL 后，可复制到“自定义链接”继续使用内置下载器。真机固件与 x86 虚拟机镜像严格分开展示，避免误刷或误导入。
+
 ## 测试
 
 ```bash
@@ -134,7 +145,7 @@ python -m compileall -q winapk run.py
 python -m unittest discover -s tests -v
 ```
 
-当前自动化测试覆盖 QEMU 命令构造、QMP 端口与快照文本解析、ADB 共享目录、代理/电量/端口映射/Helper 协议和 scrcpy 命令构造；WHPX、VirtualBox、Hyper-V、scrcpy 下载和真实 Android 客户机引导需要 Windows 实机验证。
+当前自动化测试覆盖 QEMU 命令构造、QMP 端口与快照文本解析、ADB 共享目录、代理/电量/端口映射/Helper 协议、ROM 镜像导航和 scrcpy 命令构造；WHPX、VirtualBox、Hyper-V、scrcpy 下载和真实 Android 客户机引导需要 Windows 实机验证。
 
 ## 打包
 
