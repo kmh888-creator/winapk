@@ -17,6 +17,8 @@
 - 音频、USB 设备透传、临时还原模式。
 - VirtualBox / Hyper-V 后端入口与引擎诊断中心。
 - qcow2 数据盘离线快照：创建、恢复、删除。
+- QMP 运行快照：虚拟机开机时保存/恢复/删除 CPU、内存与可写磁盘状态（实验性）。
+- ADB 共享目录：主机与 `/sdcard/Download/AndVMShare` 之间推送、拉取文件。
 - ADB 端口冲突时自动选择新端口。
 - 镜像下载器、ROM 源目录和 Windows 打包脚本。
 
@@ -33,8 +35,9 @@
 | ARM64 GSI | QEMU aarch64 模拟或 Windows on ARM | 实验性，速度/引导不保证 |
 | ADB 安装应用 | NAT 端口转发 + platform-tools | 已提供 |
 | 数据快照 | qcow2 离线磁盘快照 | 已提供 |
-| 运行中内存快照/暂停恢复 | QMP migration + 全磁盘快照 | 待实现 |
-| 共享文件夹/剪贴板 | virtiofs / QEMU Guest Agent | 待客户机驱动验证 |
+| 运行中内存快照/暂停恢复 | QMP `savevm/loadvm` + qcow2 可写盘 | 实验性已提供 |
+| 共享文件夹 | ADB 推送/拉取到 Download 目录 | 已提供基础版 |
+| 实时共享目录/剪贴板 | virtiofs / QEMU Guest Agent / 客户机助手 | 待实现 |
 | 摄像头/麦克风/定位 | Windows 设备 API + 虚拟设备转发 | 待实现 |
 | GPS 卫星、传感器、震动、电池 | 虚拟设备模拟 | 待实现 |
 | 虚拟 SIM/基站/电话/Wi-Fi/蓝牙 | 客户机虚拟硬件或 USB 透传 | 部分只能透传 |
@@ -82,11 +85,13 @@ python run.py
 
 保留 `winapk` 目录名是为了兼容早期版本配置；后续版本会迁移到 `andvm-windows`。
 
-## 快照说明
+## 快照与共享文件说明
 
-当前“磁盘快照”是 **关机状态下的 qcow2 数据盘内部快照**，适合保存应用、账号数据和文件状态，不等同于手机版 AndVM 的运行现场快照。恢复前请确认虚拟机已完全关机。
+“磁盘快照”是 **关机状态下的 qcow2 数据盘内部快照**，适合保存应用、账号数据和文件状态。恢复前请确认虚拟机已完全关机。
 
-系统盘如果以只读 ISO/raw 方式挂载，不会和数据盘一起进入快照。后续需要引入 qcow2 系统覆盖层和 QMP 快照，才能保存完整系统状态。
+“运行快照”通过 QEMU QMP 的 `savevm/loadvm/delvm` 保存运行现场。QEMU 要求至少有一块可写 qcow2 磁盘；当前只读 ISO/raw 系统盘不会保存系统层改动，因此它更适合保存 `/data` 数据盘和当前运行状态，不能保证所有 Android-x86/Bliss OS 镜像都能成功恢复。若启用了“临时还原模式”（`-snapshot`），QEMU 可能拒绝持久化运行快照。
+
+“共享文件”当前使用 ADB 文件传输，而不是 virtiofs 实时挂载：主机文件会推送到虚拟机的 `/sdcard/Download/AndVMShare`，也可以把该目录拉回主机。它不依赖特殊内核驱动，但大文件传输速度和体验不如 virtiofs/SMB。实时双向剪贴板、目录挂载和自动同步仍需要客户机内助手应用或 virtio 驱动支持。
 
 ## 测试
 
@@ -95,7 +100,7 @@ python -m compileall -q winapk run.py
 python -m unittest discover -s tests -v
 ```
 
-当前自动化测试覆盖 QEMU 命令构造、ADB 端口转发和快照名称校验；WHPX、VirtualBox、Hyper-V 和真实 Android 客户机引导需要 Windows 实机验证。
+当前自动化测试覆盖 QEMU 命令构造、QMP 端口与快照文本解析、ADB 共享目录命令和快照名称校验；WHPX、VirtualBox、Hyper-V 和真实 Android 客户机引导需要 Windows 实机验证。
 
 ## 打包
 
