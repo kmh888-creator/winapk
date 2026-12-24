@@ -1,6 +1,6 @@
 # -*- mode: python ; coding: utf-8 -*-
-# PyInstaller 打包配置：winapk.spec
-# 用法: pyinstaller winapk.spec
+# PyInstaller packaging config for AndVM Windows Community.
+
 
 a = Analysis(
     ["run.py"],
@@ -12,6 +12,12 @@ a = Analysis(
     ],
     hiddenimports=[
         "winapk.core.qemu",
+        "winapk.core.qmp",
+        "winapk.core.snapshots",
+        "winapk.core.netutils",
+        "winapk.core.file_sync",
+        "winapk.core.scrcpy",
+        "winapk.core.device_bridge",
         "winapk.core.store",
         "winapk.core.machine",
         "winapk.core.images",
@@ -27,12 +33,19 @@ a = Analysis(
         "winapk.core.backends.base",
         "winapk.core.backends.vbox",
         "winapk.core.backends.hyperv",
+        "winapk.ui.andvm_window",
+        "winapk.ui.snapshot_dialog",
+        "winapk.ui.live_snapshot_dialog",
+        "winapk.ui.share_dialog",
+        "winapk.ui.device_bridge_dialog",
     ],
     hookspath=[],
+    hooksconfig={},
     runtime_hooks=[],
     excludes=[],
     noarchive=False,
 )
+
 pyz = PYZ(a.pure)
 
 exe = EXE(
@@ -41,10 +54,18 @@ exe = EXE(
     a.binaries,
     a.datas,
     [],
-    name="WinApk",
+    name="AndVM-Windows",
     debug=False,
+    bootloader_ignore_signals=False,
     strip=False,
     upx=False,
-    console=False,          # GUI 应用不显示控制台
+    upx_exclude=[],
+    runtime_tmpdir=None,
+    console=False,
+    disable_windowed_traceback=False,
+    argv_emulation=False,
+    target_arch=None,
+    codesign_identity=None,
+    entitlements_file=None,
     icon=None,
 )
