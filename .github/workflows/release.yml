@@ -1,4 +1,4 @@
-name: Build Windows Release
+name: Build Windows and Helper Release
 
 on:
   push:
@@ -9,50 +9,26 @@ on:
   workflow_dispatch:
     inputs:
       tag_name:
-        description: "Release tag，例如 v0.6.0"
+        description: "Release tag，例如 v0.7.0"
         required: true
-        default: "v0.6.0"
+        default: "v0.7.0"
 
 permissions:
   contents: write
 
 jobs:
-  windows-build:
+  meta:
     if: >-
       github.event_name == 'workflow_dispatch' ||
       startsWith(github.ref, 'refs/tags/v') ||
       (github.event_name == 'push' && contains(github.event.head_commit.message, '[release v'))
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.resolve.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-          cache: pip
-
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
-          pip install pyinstaller
-
-      - name: Run tests
-        run: |
-          python -m compileall -q winapk run.py
-          python -m unittest discover -s tests -v
-
-      - name: Build single-file EXE
-        run: python -m PyInstaller --noconfirm --clean winapk.spec
-
-      - name: Package ZIP
-        shell: pwsh
-        run: |
-          Compress-Archive -Path dist/AndVM-Windows.exe -DestinationPath dist/AndVM-Windows-x64.zip -Force
-          Get-ChildItem dist
-
       - name: Resolve release tag
-        id: meta
+        id: resolve
         shell: bash
         run: |
           set -euo pipefail
@@ -64,23 +40,97 @@ jobs:
             MSG="$(jq -r '.head_commit.message // ""' "$GITHUB_EVENT_PATH")"
             TAG="$(printf '%s' "$MSG" | sed -n 's/.*\[release \(v[^]]*\)\].*/\1/p' | head -n1)"
           fi
-          if [ -z "$TAG" ]; then
-            echo "Could not determine release tag" >&2
-            exit 1
-          fi
+          [ -n "$TAG" ] || exit 1
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          echo "Building release $TAG"
 
+  windows:
+    needs: meta
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pyinstaller
+      - name: Run tests
+        run: |
+          python -m compileall -q winapk run.py
+          python -m unittest discover -s tests -v
+      - name: Build single-file EXE
+        run: python -m PyInstaller --noconfirm --clean winapk.spec
+      - name: Package ZIP
+        shell: pwsh
+        run: |
+          Compress-Archive -Path dist/AndVM-Windows.exe -DestinationPath dist/AndVM-Windows-x64.zip -Force
+          Get-ChildItem dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-release
+          path: |
+            dist/AndVM-Windows.exe
+            dist/AndVM-Windows-x64.zip
+          if-no-files-found: error
+
+  helper-apk:
+    needs: meta
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Install Android SDK packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          [ -n "$SDK" ] || SDK="$HOME/android-sdk"
+          SM="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SM" ]; then
+            mkdir -p "$SDK/cmdline-tools"
+            curl -fsSL "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip" -o /tmp/cmdtools.zip
+            unzip -q /tmp/cmdtools.zip -d /tmp/cmdtools
+            rm -rf "$SDK/cmdline-tools/latest"
+            mv /tmp/cmdtools/cmdline-tools "$SDK/cmdline-tools/latest"
+            SM="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          fi
+          yes | "$SM" --licenses >/dev/null || true
+          "$SM" "platforms;android-33" "build-tools;33.0.2"
+      - name: Build Helper APK
+        working-directory: helper-android
+        run: bash build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: helper-apk
+          path: helper-android/dist/AndVM-Helper.apk
+          if-no-files-found: error
+
+  publish:
+    needs: [meta, windows, helper-apk]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+      - name: List files
+        run: find release-assets -type f -maxdepth 3 -print
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.meta.outputs.tag }}
-          name: AndVM Windows Community ${{ steps.meta.outputs.tag }}
+          tag_name: ${{ needs.meta.outputs.tag }}
+          name: AndVM Windows Community ${{ needs.meta.outputs.tag }}
           draft: false
           prerelease: false
           generate_release_notes: true
           files: |
-            dist/AndVM-Windows.exe
-            dist/AndVM-Windows-x64.zip
+            release-assets/**/AndVM-Windows.exe
+            release-assets/**/AndVM-Windows-x64.zip
+            release-assets/**/AndVM-Helper.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
