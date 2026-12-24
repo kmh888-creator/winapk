@@ -9,11 +9,16 @@ from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QComboBox, QDialog, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel,
     QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QProgressBar,
-    QPushButton, QTabWidget, QTextBrowser, QVBoxLayout, QWidget,
+    QPushButton, QScrollArea, QTabWidget, QTextBrowser, QVBoxLayout, QWidget,
 )
 
 from ..core.downloader import DownloadTask
-from ..core.roms import BOOTABLE_SOURCES, FIRMWARE_SOURCES, RomEntry
+from ..core.roms import (
+    BOOTABLE_SOURCES,
+    FIRMWARE_SOURCES,
+    MIRROR_PORTALS,
+    RomEntry,
+)
 from ..core.store import data_dir
 
 
@@ -35,6 +40,7 @@ class RomStoreDialog(QDialog):
         root = QVBoxLayout(self)
         tabs = QTabWidget()
         tabs.addTab(self._tab_bootable(), "可启动镜像")
+        tabs.addTab(self._tab_mirrors(), "国内镜像/下载加速")
         tabs.addTab(self._tab_firmware(), "真机固件（RomCloud）")
         tabs.addTab(self._tab_custom(), "自定义链接")
         root.addWidget(tabs, 1)
@@ -81,6 +87,54 @@ class RomStoreDialog(QDialog):
                 item.setData(Qt.UserRole, e)
                 self.list_roms.addItem(item)
         return w
+
+    def _tab_mirrors(self) -> QWidget:
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        host = QWidget()
+        lay = QVBoxLayout(host)
+
+        tip = QLabel(
+            "国内高校/云厂商镜像站和官方归档入口。镜像站主要提供目录导航与开源资源；"
+            "若浏览器中得到具体 .iso/.img 直链，可复制到“自定义链接”下载。\n"
+            "注意：手机固件不能作为 PC 虚拟机镜像启动；不收录来源不明的修改版、付费网盘整合包或盗版固件。"
+        )
+        tip.setWordWrap(True)
+        tip.setObjectName("muted")
+        lay.addWidget(tip)
+
+        sections = [
+            ("android", "安卓 x86 / 虚拟机镜像"),
+            ("firmware", "真机固件归档"),
+            ("general", "通用开源镜像站（Linux、软件源和开发资源）"),
+        ]
+        for category, title in sections:
+            items = [p for p in MIRROR_PORTALS if p.category == category]
+            if not items:
+                continue
+            heading = QLabel(title)
+            font = heading.font()
+            font.setBold(True)
+            heading.setFont(font)
+            lay.addSpacing(8)
+            lay.addWidget(heading)
+
+            for portal in items:
+                row = QHBoxLayout()
+                btn = QPushButton(portal.name)
+                btn.setMinimumWidth(260)
+                btn.setToolTip(portal.url)
+                btn.clicked.connect(lambda _=False, p=portal: self._open_url(p.url))
+                desc = QLabel(portal.desc)
+                desc.setWordWrap(True)
+                desc.setObjectName("muted")
+                row.addWidget(btn, 0)
+                row.addWidget(desc, 1)
+                lay.addLayout(row)
+
+        lay.addStretch(1)
+        scroll.setWidget(host)
+        return scroll
 
     def _tab_firmware(self) -> QWidget:
         w = QWidget()
@@ -220,3 +274,7 @@ class RomStoreDialog(QDialog):
             self._task.stop()
             self._task.wait(2000)
         super().closeEvent(event)
+
+    @staticmethod
+    def _open_url(url: str) -> None:
+        QDesktopServices.openUrl(url)

@@ -37,6 +37,15 @@ class RomSource:
     brand_links: list[tuple[str, str]] = field(default_factory=list)
 
 
+@dataclass(frozen=True)
+class MirrorPortal:
+    id: str
+    name: str
+    url: str
+    category: str        # android | general | firmware
+    desc: str
+
+
 # ---------------------------------------------------------------- 可启动镜像
 BOOTABLE_SOURCES: list[RomSource] = [
     RomSource(
@@ -123,6 +132,82 @@ FIRMWARE_SOURCES: list[RomSource] = [
         brand_links=ROMCLOUD_BRANDS,
     ),
 ]
+
+
+# ---------------------------------------------------------------- 国内镜像导航
+# 高校/云厂商镜像站主要提供开源软件、Linux ISO 和镜像导航；只有明确收录
+# Android-x86 的页面才标记为 android，避免把普通 Linux 镜像误标成安卓 ROM。
+MIRROR_PORTALS: list[MirrorPortal] = [
+    MirrorPortal(
+        id="cernet-android-x86",
+        name="教育网联合镜像站 · Android-x86",
+        url="https://mirrors.cernet.edu.cn/os/Android-x86",
+        category="android",
+        desc="教育网联合镜像站的 Android-x86 聚合页，会列出 BFSU、TUNA 等成员站的可用文件与跳转。",
+    ),
+    MirrorPortal(
+        id="bfsu-osdn-android-x86",
+        name="北外 BFSU · OSDN/Android-x86 目录",
+        url="https://mirrors.bfsu.edu.cn/osdn/android-x86/",
+        category="android",
+        desc="BFSU 对 OSDN Android-x86 历史发布目录的镜像；若目录同步异常，请改用教育网聚合页。",
+    ),
+    MirrorPortal(
+        id="android-x86-download",
+        name="Android-x86 官方下载说明",
+        url="https://www.android-x86.org/download.html",
+        category="android",
+        desc="官方版本说明、校验值和 FossHub/OSDN/SourceForge 下载入口。",
+    ),
+    MirrorPortal(
+        id="blissos-download",
+        name="Bliss OS 官方归档下载",
+        url="https://blissos.org/download.html",
+        category="android",
+        desc="Bliss OS 当前公开 ISO 已转为归档版本；页面指向官方 SourceForge 文件。",
+    ),
+    MirrorPortal(
+        id="romcloud",
+        name="RomCloud 真机固件库",
+        url="https://roms.lian86.top/",
+        category="firmware",
+        desc="国内可访问的多品牌真机固件归档；只能用于对应手机刷机，不能作为 QEMU 虚拟机镜像。",
+    ),
+    MirrorPortal(
+        id="ustc",
+        name="中科大 USTC 开源镜像站",
+        url="https://mirrors.ustc.edu.cn/",
+        category="general",
+        desc="国内常用高校开源镜像站，适合下载 Ubuntu、Debian、Fedora 等通用系统与软件源。",
+    ),
+    MirrorPortal(
+        id="netease",
+        name="网易开源镜像站",
+        url="https://mirrors.163.com/",
+        category="general",
+        desc="国内常用开源镜像站，提供常见 Linux 发行版和软件仓库镜像。",
+    ),
+    MirrorPortal(
+        id="huaweicloud",
+        name="华为云开源镜像站",
+        url="https://mirrors.huaweicloud.com/",
+        category="general",
+        desc="云厂商镜像站，提供常见操作系统、语言包和开发工具镜像。",
+    ),
+    MirrorPortal(
+        id="tencent",
+        name="腾讯软件源",
+        url="https://mirrors.cloud.tencent.com/",
+        category="general",
+        desc="腾讯云维护的开源软件与 Linux 镜像站。",
+    ),
+]
+
+
+def mirror_portals(category: str | None = None) -> list[MirrorPortal]:
+    if category is None:
+        return list(MIRROR_PORTALS)
+    return [p for p in MIRROR_PORTALS if p.category == category]
 
 
 def all_sources() -> list[RomSource]:
