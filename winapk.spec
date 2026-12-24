@@ -18,6 +18,8 @@ a = Analysis(
         "winapk.core.file_sync",
         "winapk.core.scrcpy",
         "winapk.core.device_bridge",
+        "winapk.core.helper_app",
+        "winapk.core.hardware",
         "winapk.core.store",
         "winapk.core.machine",
         "winapk.core.images",
