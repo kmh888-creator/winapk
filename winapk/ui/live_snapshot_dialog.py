@@ -32,8 +32,6 @@ class QmpWorker(QThread):
 
 
 class LiveSnapshotDialog(QDialog):
-    """通过 QMP savevm/loadvm/delvm 管理运行中快照。"""
-
     def __init__(self, vm: VMProfile, qmp_port: int, parent=None) -> None:
         super().__init__(parent)
         self.vm = vm
@@ -46,16 +44,14 @@ class LiveSnapshotDialog(QDialog):
         warning = (
             "<b>运行中整机快照</b><br>"
             "通过 QEMU QMP 保存 CPU、内存和可写 qcow2 磁盘状态。"
-            "当前系统 ISO 为只读介质，快照主要包含数据盘与运行状态；"
-            "若系统改动位于只读系统层，请先使用可写 qcow2 系统盘或覆盖层。"
+            "当前系统 ISO 为只读介质，快照主要包含数据盘与运行状态。"
         )
         if vm.snapshot:
-            warning += "<br><b>注意：</b>当前启用了“临时还原模式(-snapshot)”，QEMU 可能拒绝持久化内部快照。"
+            warning += "<br><b>注意：</b>临时还原模式(-snapshot)可能拒绝持久化内部快照。"
         layout.addWidget(QLabel(warning))
 
         self.list_widget = QListWidget()
         layout.addWidget(self.list_widget, 1)
-
         row = QHBoxLayout()
         self.btn_refresh = QPushButton("刷新列表")
         self.btn_create = QPushButton("保存当前状态")
@@ -65,11 +61,8 @@ class LiveSnapshotDialog(QDialog):
             row.addWidget(button)
         row.addStretch(1)
         layout.addLayout(row)
-
         self.status_label = QLabel("")
-        self.status_label.setWordWrap(True)
         layout.addWidget(self.status_label)
-
         buttons = QDialogButtonBox(QDialogButtonBox.Close)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
@@ -80,7 +73,7 @@ class LiveSnapshotDialog(QDialog):
         self.btn_delete.clicked.connect(self.delete_snapshot)
         self.refresh()
 
-    def _selected_tag(self) -> str | None:
+    def _selected_tag(self):
         item = self.list_widget.currentItem()
         if item is None:
             return None
@@ -92,23 +85,22 @@ class LiveSnapshotDialog(QDialog):
             button.setEnabled(not busy)
         self.status_label.setText(text)
 
-    def _run(self, method: str, *args, on_success=None,
-             busy_text: str = "正在通过 QMP 执行操作…", reload_after: bool = True) -> None:
+    def _run(self, method, *args, on_success=None, busy_text="执行中…", reload_after=True):
         if self._worker is not None and self._worker.isRunning():
             return
         self._set_busy(True, busy_text)
         worker = QmpWorker(self.qmp_port, method, *args, parent=self)
         self._worker = worker
 
-        def ok(result) -> None:
-            self._set_busy(False, "")
-            if on_success is not None:
+        def ok(result):
+            self._set_busy(False)
+            if on_success:
                 on_success(result)
             if reload_after:
                 self.refresh()
 
-        def fail(message: str) -> None:
-            self._set_busy(False, "")
+        def fail(message):
+            self._set_busy(False)
             QMessageBox.critical(self, "QMP 操作失败", message)
 
         worker.succeeded.connect(ok)
@@ -116,44 +108,38 @@ class LiveSnapshotDialog(QDialog):
         worker.finished.connect(worker.deleteLater)
         worker.start()
 
-    def refresh(self) -> None:
+    def refresh(self):
         self.list_widget.clear()
         self.list_widget.addItem("正在读取…")
-        self._run("list_snapshots", busy_text="正在读取 QEMU 快照列表…",
+        self._run("list_snapshots", busy_text="读取快照列表…",
                  on_success=self._show_tags, reload_after=False)
 
-    def _show_tags(self, result) -> None:
-        tags = list(result or [])
+    def _show_tags(self, result):
         self.list_widget.clear()
-        if tags:
-            self.list_widget.addItems(tags)
-        else:
-            self.list_widget.addItem("（暂无运行快照）")
+        tags = list(result or [])
+        self.list_widget.addItems(tags) if tags else self.list_widget.addItem("（暂无运行快照）")
 
-    def create_snapshot(self) -> None:
-        name, accepted = QInputDialog.getText(
-            self, "保存运行快照", "快照名称（例如 game-login、dev-env）：")
-        if not accepted:
-            return
-        self._run("save_snapshot", name.strip(),
-                 busy_text="正在保存内存和磁盘状态，虚拟机可能短暂卡顿…")
+    def create_snapshot(self):
+        name, accepted = QInputDialog.getText(self, "保存运行快照", "快照名称：")
+        if accepted and name.strip():
+            self._run("save_snapshot", name.strip(), busy_text="正在保存运行状态…")
 
-    def restore_snapshot(self) -> None:
+    def restore_snapshot(self):
         tag = self._selected_tag()
         if not tag:
-            QMessageBox.information(self, "提示", "请先选择一个快照")
-            return
-        if QMessageBox.question(
-            self, "恢复运行快照",
-            f"确定恢复到「{tag}」吗？当前运行状态会被快照替换。") != QMessageBox.Yes:
-            return
-        self._run("load_snapshot", tag, busy_text="正在恢复快照…")
+            return QMessageBox.information(self, "提示", "请先选择一个快照")
+        if QMessageBox.question(self, "恢复快照", f"恢复到「{tag}」？") == QMessageBox.Yes:
+            self._run("load_snapshot", tag, busy_text="正在恢复快照…")
 
-    def delete_snapshot(self) -> None:
+    def delete_snapshot(self):
         tag = self._selected_tag()
         if not tag:
-            QMessageBox.information(self, "提示", "请先选择一个快照")
+            return QMessageBox.information(self, "提示", "请先选择一个快照")
+        if QMessageBox.question(self, "删除快照", f"删除「{tag}」？") == QMessageBox.Yes:
+            self._run("delete_snapshot", tag, busy_text="正在删除快照…")
+
+    def reject(self):
+        if self._worker is not None and self._worker.isRunning():
+            QMessageBox.information(self, "操作进行中", "请等待 QMP 快照操作完成后再关闭窗口。")
             return
-        if QMessageBox.question(self, "删除运行快照", f"确定删除「{tag}」吗？") != QMessageBox.Yes:
-            return
-        self._run("delete_snapshot", tag, busy_text="正在删除快照…")
+        super().reject()

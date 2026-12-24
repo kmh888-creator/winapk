@@ -18,12 +18,12 @@ class AdbWorker(QThread):
     succeeded = Signal(object)
     failed = Signal(str)
 
-    def __init__(self, function, *args, parent=None) -> None:
+    def __init__(self, function, *args, parent=None):
         super().__init__(parent)
         self.function = function
         self.args = args
 
-    def run(self) -> None:
+    def run(self):
         try:
             self.succeeded.emit(self.function(*self.args))
         except Exception as exc:  # noqa: BLE001
@@ -31,39 +31,32 @@ class AdbWorker(QThread):
 
 
 class ShareDialog(QDialog):
-    """在主机目录与 /sdcard/Download/AndVMShare 之间传输文件。"""
-
-    def __init__(self, serial: str, host_dir: Path, parent=None) -> None:
+    def __init__(self, serial: str, host_dir: Path, parent=None):
         super().__init__(parent)
         self.serial = serial
         self.host_dir = Path(host_dir)
         self.host_dir.mkdir(parents=True, exist_ok=True)
-        self._worker: AdbWorker | None = None
-
+        self._worker = None
         self.setWindowTitle("共享文件 - ADB 传输")
         self.setMinimumSize(640, 500)
         layout = QVBoxLayout(self)
-
         layout.addWidget(QLabel(
             "<b>共享目录（ADB 传输模式）</b><br>"
-            f"主机目录：<code>{self.host_dir}</code><br>"
-            f"虚拟机目录：<code>{file_sync.GUEST_SHARE_DIR}</code><br>"
-            "这是一键推送/拉取，不是实时挂载；传输完成后可在 Download/AndVMShare 中查看。"
+            f"主机：<code>{self.host_dir}</code><br>"
+            f"虚拟机：<code>{file_sync.GUEST_SHARE_DIR}</code>"
         ))
-
         self.guest_list = QListWidget()
-        layout.addWidget(QLabel("虚拟机共享目录内容："))
         layout.addWidget(self.guest_list, 1)
 
-        row1 = QHBoxLayout()
+        row = QHBoxLayout()
         self.btn_open_host = QPushButton("打开主机目录")
-        self.btn_refresh = QPushButton("刷新虚拟机列表")
+        self.btn_refresh = QPushButton("刷新")
         self.btn_push_files = QPushButton("选择文件推送")
-        self.btn_push_dir = QPushButton("推送整个主机目录")
+        self.btn_push_dir = QPushButton("推送整个目录")
         for button in (self.btn_open_host, self.btn_refresh, self.btn_push_files, self.btn_push_dir):
-            row1.addWidget(button)
-        row1.addStretch(1)
-        layout.addLayout(row1)
+            row.addWidget(button)
+        row.addStretch(1)
+        layout.addLayout(row)
 
         row2 = QHBoxLayout()
         self.btn_pull = QPushButton("拉取整个虚拟机目录")
@@ -73,10 +66,8 @@ class ShareDialog(QDialog):
 
         self.log_view = QPlainTextEdit()
         self.log_view.setReadOnly(True)
-        self.log_view.setPlaceholderText("传输日志…")
-        self.log_view.setMaximumHeight(150)
+        self.log_view.setMaximumHeight(140)
         layout.addWidget(self.log_view)
-
         buttons = QDialogButtonBox(QDialogButtonBox.Close)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
@@ -89,34 +80,32 @@ class ShareDialog(QDialog):
         self.btn_pull.clicked.connect(self.pull_guest_dir)
         self.refresh_guest()
 
-    def _set_busy(self, busy: bool) -> None:
+    def _set_busy(self, busy):
         for button in (self.btn_open_host, self.btn_refresh, self.btn_push_files,
                        self.btn_push_dir, self.btn_pull):
             button.setEnabled(not busy)
 
-    def _run(self, function, *args, on_success=None, refresh_after: bool = False) -> None:
+    def _run(self, function, *args, on_success=None, refresh_after=False):
         if self._worker is not None and self._worker.isRunning():
             return
         self._set_busy(True)
-        self.log_view.appendPlainText("[andvm] 开始执行…")
         worker = AdbWorker(function, *args, parent=self)
         self._worker = worker
 
-        def done(result) -> None:
+        def done(result):
             self._set_busy(False)
             ok, output = result if isinstance(result, tuple) else (True, str(result))
             if output:
                 self.log_view.appendPlainText(str(output))
             if not ok:
                 QMessageBox.warning(self, "操作未完全成功", str(output))
-            if on_success is not None:
+            if on_success:
                 on_success(result)
             if refresh_after:
                 self.refresh_guest()
 
-        def failed(message: str) -> None:
+        def failed(message):
             self._set_busy(False)
-            self.log_view.appendPlainText(f"[andvm] 失败：{message}")
             QMessageBox.critical(self, "传输失败", message)
 
         worker.succeeded.connect(done)
@@ -124,38 +113,38 @@ class ShareDialog(QDialog):
         worker.finished.connect(worker.deleteLater)
         worker.start()
 
-    def refresh_guest(self) -> None:
+    def refresh_guest(self):
         self.guest_list.clear()
         self.guest_list.addItem("正在读取…")
 
-        def show(result) -> None:
+        def show(result):
             ok, files_or_error = result
             self.guest_list.clear()
             if not ok:
-                self.guest_list.addItem("（读取失败，请确认虚拟机已开机并连接 ADB）")
-                self.log_view.appendPlainText(str(files_or_error))
+                self.guest_list.addItem("（读取失败，请确认 ADB 已连接）")
                 return
             files = list(files_or_error)
-            if files:
-                self.guest_list.addItems(files)
-            else:
-                self.guest_list.addItem("（共享目录为空）")
+            self.guest_list.addItems(files) if files else self.guest_list.addItem("（共享目录为空）")
 
         self._run(file_sync.list_guest_files, self.serial, on_success=show)
 
-    def push_selected_files(self) -> None:
-        paths, _ = QFileDialog.getOpenFileNames(self, "选择要推送到虚拟机的文件")
+    def push_selected_files(self):
+        paths, _ = QFileDialog.getOpenFileNames(self, "选择文件")
         if paths:
             self._run(file_sync.push_many, self.serial, paths, refresh_after=True)
 
-    def push_host_dir(self) -> None:
+    def push_host_dir(self):
         self._run(file_sync.push_path, self.serial, self.host_dir, refresh_after=True)
 
-    def pull_guest_dir(self) -> None:
-        target = QFileDialog.getExistingDirectory(
-            self, "选择拉取到的主机目录", str(self.host_dir.parent))
-        if not target:
+    def pull_guest_dir(self):
+        target = QFileDialog.getExistingDirectory(self, "选择保存目录", str(self.host_dir.parent))
+        if target:
+            safe = self.serial.replace(":", "_").replace("/", "_")
+            destination = Path(target) / f"{safe}_AndVMShare"
+            self._run(file_sync.pull_guest_dir, self.serial, destination)
+
+    def reject(self):
+        if self._worker is not None and self._worker.isRunning():
+            QMessageBox.information(self, "传输进行中", "请等待文件传输完成后再关闭窗口。")
             return
-        safe_serial = self.serial.replace(":", "_").replace("/", "_")
-        destination = Path(target) / f"{safe_serial}_AndVMShare"
-        self._run(file_sync.pull_guest_dir, self.serial, destination)
+        super().reject()
