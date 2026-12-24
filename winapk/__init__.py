@@ -1,4 +1,4 @@
-"""winapk - Windows 原生安卓 GSI 虚拟机管理器"""
+"""AndVM Windows Community - QEMU/WHPX Android VM manager."""
 
-__version__ = "0.3.0"
-__app_name__ = "WinApk"
+__version__ = "0.4.0"
+__app_name__ = "AndVM Windows 社区版"

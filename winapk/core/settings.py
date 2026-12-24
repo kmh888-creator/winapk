@@ -10,15 +10,15 @@ from .store import data_dir
 
 @dataclass
 class AppSettings:
-    backend: str = "whpx"      # whpx | qemu | vbox | hyperv
+    backend: str = "qemu"      # qemu | whpx | vbox | hyperv
     whpx_ram_mb: int = 2048
     prefer_virgl: bool = True
 
     @property
     def backend_label(self) -> str:
         return {
-            "whpx": "WHPX 自研内核",
             "qemu": "QEMU",
+            "whpx": "WHPX 自研内核",
             "vbox": "VirtualBox",
             "hyperv": "Hyper-V",
         }.get(self.backend, self.backend)
